@@ -1,21 +1,104 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Missão Bolinha 2.0</title><style>
-*{box-sizing:border-box}body{margin:0;background:linear-gradient(150deg,#0b1225,#182e54);color:#fff;font:16px system-ui,Arial;min-height:100vh}main{max-width:660px;margin:auto;padding:14px;text-align:center}h1{margin:10px 0}p{color:#bed2f7}.box{background:#101e37;border:1px solid #42628e;border-radius:16px;padding:13px}#title{color:#ffdf86;font-weight:800;margin:7px}canvas{width:100%;display:block;aspect-ratio:1;background:#0a1630;border-radius:9px;touch-action:none}.wrap{position:relative}#overlay{position:absolute;inset:0;background:#030c21d9;display:none;align-items:center;justify-content:center;border-radius:9px;padding:18px}#overlay.visible{display:flex}.dialog{background:#20365d;border:1px solid #8bb5f7;border-radius:15px;padding:20px}button,select{background:#285992;color:white;border:1px solid #85b4ec;border-radius:9px;padding:9px 12px;font-size:15px;cursor:pointer}button:focus-visible,select:focus-visible{outline:3px solid #ffde81}.toolbar{display:flex;justify-content:center;flex-wrap:wrap;gap:9px;margin:10px 0}.joy{width:158px;height:158px;background:#28466f;border:2px solid #81b3f1;border-radius:50%;margin:12px auto;position:relative;touch-action:none;user-select:none}.knob{position:absolute;border-radius:50%;width:61px;height:61px;left:calc(50% - 30.5px);top:calc(50% - 30.5px);background:#76beff;pointer-events:none}.note{font-size:14px}.legend{font-size:13px;padding:5px}#hint{min-height:36px}label{align-self:center}
-</style></head><body><main><h1>🔵 Missão Bolinha 2.0</h1><p>Quebra-cabeças, labirintos e perigos vermelhos!</p><div class="box"><div id="title"></div><div class="wrap"><canvas id="c" width="600" height="600" aria-label="Jogo"></canvas><div id="overlay"><div class="dialog"><h2 id="result"></h2><p id="detail"></p><button id="next">Continuar</button></div></div></div><div class="legend">🔵 Você &nbsp; 🔴 Perigo &nbsp; 🟢 Saída</div><p id="hint"></p><div class="toolbar"><label for="level">Fase:</label><select id="level" aria-label="Selecionar fase"></select><button id="restart">↻ Reiniciar</button><button id="snd">🔊 Som</button></div><div class="joy" id="joy" aria-label="Analógico virtual"><div class="knob" id="knob"></div></div><p class="note">🎮 Setas ou WASD. No celular, arraste o analógico azul. O controle físico também funciona se o navegador detectar um gamepad.<br>🧩 Nos quebra-cabeças, toque em uma peça ao lado do espaço vazio.</p></div></main><script>
-(()=>{'use strict';const $=id=>document.getElementById(id),cv=$('c'),ctx=cv.getContext('2d'),names=['Quebra-cabeça','Labirinto','Fuja do vermelho','Quebra-cabeça difícil','Labirinto vermelho: desafio difícil','Desafio final'],hints=['Organize os números de 1 a 8.','Atravesse o labirinto até o quadrado verde.','Desvie dos perigos vermelhos em movimento.','Organize os números de 1 a 15.','NÍVEL DIFÍCIL: cinco inimigos patrulham o labirinto! Observe o movimento e atravesse as aberturas no momento certo.','Desvie de ainda mais obstáculos vermelhos.'];let lev=0,s={},done=false,keys=new Set(),analog={x:0,y:0},last=0,muted=false,audio;const choose=$('level');names.forEach((name,i)=>{let o=document.createElement('option');o.value=i;o.textContent=(i+1)+'. '+name;choose.append(o)});
-function beep(f=500){if(muted)return;try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();let osc=audio.createOscillator(),g=audio.createGain();osc.frequency.value=f;g.gain.setValueAtTime(.05,audio.currentTime);g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.12);osc.connect(g);g.connect(audio.destination);osc.start();osc.stop(audio.currentTime+.13)}catch(e){}}
-function scramble(n){let a=Array.from({length:n*n},(_,i)=>(i+1)%(n*n)),z=n*n-1,prev=-1;for(let j=0;j<(n===3?45:90);j++){let candidates=[z-n,z+n,z%n?z-1:-1,z%n<n-1?z+1:-1].filter(k=>k>=0&&k<n*n&&k!==prev);let k=candidates[Math.random()*candidates.length|0];[a[k],a[z]]=[a[z],a[k]];prev=z;z=k;}return a;}
-const barriers2=[{x:130,y:0,w:40,h:450},{x:275,y:150,w:40,h:450},{x:420,y:0,w:40,h:450}];
-// Fase 5: três passagens largas e cinco patrulhas móveis. Sempre há espaço para desviar, mas exige precisão.
-const barriers5=[{x:135,y:0,w:40,h:395},{x:285,y:205,w:40,h:395},{x:435,y:0,w:40,h:395}];
-function start(){done=false;$('overlay').classList.remove('visible');choose.value=lev;$('title').textContent=`FASE ${lev+1}/6 • ${names[lev]}`;$('hint').textContent=hints[lev];keys.clear();analog={x:0,y:0};$('knob').style.transform='translate(0px,0px)';if(lev===0||lev===3){s={tiles:scramble(lev===0?3:4),n:lev===0?3:4};}else if(lev===1||lev===4){s={x:42,y:47,r:12,goal:{x:553,y:545},walls:lev===1?barriers2:barriers5,t:0,hazards:lev===4?[{bx:155,by:500,r:15,vertical:true,amp:68,speed:1.6,phase:0},{bx:230,by:315,r:17,vertical:true,amp:100,speed:1.25,phase:1.7},{bx:305,by:105,r:15,vertical:true,amp:65,speed:1.5,phase:2.1},{bx:380,by:315,r:17,vertical:true,amp:100,speed:1.25,phase:3.1},{bx:455,by:500,r:15,vertical:true,amp:68,speed:1.6,phase:4.1}].map(h=>({...h,x:h.bx,y:h.by+Math.sin(h.phase)*h.amp})):[]};}else{s={x:42,y:300,r:12,goal:{x:558,y:300},t:0,hazards:Array.from({length:lev===2?6:10},(_,i)=>({bx:135+(i%5)*86,by:110+Math.floor(i/5)*365,r:lev===2?16:19,phase:i*1.7,vertical:i%2===0,amp:lev===2?52:80,speed:1+i%3*.3}))};}draw();}
-function finish(success){if(done)return;done=true;beep(success?800:170);$('overlay').classList.add('visible');$('result').textContent=success?(lev===5?'🏆 Você venceu o jogo!':'🎉 Fase concluída!'):'💥 Encostou no vermelho!';$('detail').textContent=success?'Excelente!':'Desta vez, tente passar pelo espaço livre ao lado do perigo.';$('next').textContent=success?(lev===5?'Jogar novamente':'Próxima fase'):'Tentar novamente';}
-$('next').addEventListener('click',()=>{if($('result').textContent.includes('Encostou'))start();else{lev=(lev+1)%6;start();}});$('restart').addEventListener('click',start);choose.addEventListener('change',()=>{lev=Number(choose.value);start();});$('snd').addEventListener('click',()=>{muted=!muted;$('snd').textContent=muted?'🔇 Sem som':'🔊 Som';});
-function rect(x,y,w,h,color,r=0){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}function ball(x,y,r,col){ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=col;ctx.fill()}
-function draw(){rect(0,0,600,600,'#0d1b31',10);if(s.tiles){let side=520/s.n;for(let i=0;i<s.tiles.length;i++){let v=s.tiles[i],x=40+(i%s.n)*side,y=40+Math.floor(i/s.n)*side;rect(x+4,y+4,side-8,side-8,v?'#3e89d0':'#050e21',12);if(v){ctx.fillStyle='white';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`bold ${s.n===3?52:37}px system-ui`;ctx.fillText(v,x+side/2,y+side/2);}}return;}for(let i=50;i<600;i+=50){ctx.strokeStyle='#c7dbff12';ctx.beginPath();ctx.moveTo(i,0);ctx.lineTo(i,600);ctx.moveTo(0,i);ctx.lineTo(600,i);ctx.stroke();}if(s.walls)for(let w of s.walls){rect(w.x,w.y,w.w,w.h,'#395a83',5);}rect(s.goal.x-24,s.goal.y-24,48,48,'#32d993',9);ctx.fillStyle='#073b29';ctx.font='bold 23px system-ui';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('✓',s.goal.x,s.goal.y);for(let h of s.hazards){ball(h.x,h.y,h.r+5,'#a8234855');ball(h.x,h.y,h.r,'#fa4965');ball(h.x-4,h.y-4,4,'#ffd9de')}ball(s.x,s.y,s.r+5,'#479fff44');ball(s.x,s.y,s.r,'#6fbeff');ball(s.x-4,s.y-4,4,'#e1f6ff');}
-function blocked(x,y){if(x<s.r||y<s.r||x>600-s.r||y>600-s.r)return true;return (s.walls||[]).some(w=>{let a=Math.max(w.x,Math.min(x,w.x+w.w)),b=Math.max(w.y,Math.min(y,w.y+w.h));return (x-a)**2+(y-b)**2<s.r*s.r;});}
-function tick(t){let dt=Math.min(.04,(t-last)/1000||0);last=t;if(!done&&!s.tiles){let x=(keys.has('ArrowRight')||keys.has('d')?1:0)-(keys.has('ArrowLeft')||keys.has('a')?1:0)+analog.x,y=(keys.has('ArrowDown')||keys.has('s')?1:0)-(keys.has('ArrowUp')||keys.has('w')?1:0)+analog.y;let pads=navigator.getGamepads?navigator.getGamepads():[];for(let pad of pads)if(pad){let ax=pad.axes[0]||0,ay=pad.axes[1]||0;if(Math.abs(ax)>.18)x+=ax;if(Math.abs(ay)>.18)y+=ay;break;}let m=Math.hypot(x,y);if(m>1){x/=m;y/=m;}let nx=s.x+x*180*dt,ny=s.y+y*180*dt;if(!blocked(nx,s.y))s.x=nx;if(!blocked(s.x,ny))s.y=ny;if(s.t!==undefined){s.t+=dt;for(let h of s.hazards){h.x=h.bx+(h.vertical?0:Math.sin(s.t*h.speed+h.phase)*h.amp);h.y=h.by+(h.vertical?Math.sin(s.t*h.speed+h.phase)*h.amp:0);}}if(s.hazards.some(h=>Math.hypot(s.x-h.x,s.y-h.y)<s.r+h.r))finish(false);else if(Math.hypot(s.x-s.goal.x,s.y-s.goal.y)<s.r+20)finish(true);}draw();requestAnimationFrame(tick)}requestAnimationFrame(tick);
-function tile(k){if(!s.tiles||done)return;let a=s.tiles,n=s.n,z=a.indexOf(0);if(Math.abs((k/n|0)-(z/n|0))+Math.abs(k%n-z%n)!==1)return;[a[k],a[z]]=[a[z],a[k]];beep(380);if(a.every((v,i)=>v===(i+1)%(n*n)))finish(true);draw();}
-cv.addEventListener('pointerdown',e=>{if(!s.tiles||done)return;let b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*600/b.width,y=(e.clientY-b.top)*600/b.height,n=s.n;if(x<40||y<40||x>=560||y>=560)return;tile(Math.floor((y-40)/(520/n))*n+Math.floor((x-40)/(520/n)));});
-window.addEventListener('keydown',e=>{let k=e.key.length===1?e.key.toLowerCase():e.key;if(!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','w','a','s','d'].includes(k))return;e.preventDefault();keys.add(k);if(s.tiles&&!e.repeat){let z=s.tiles.indexOf(0),n=s.n,d=k==='ArrowUp'||k==='w'?n:k==='ArrowDown'||k==='s'?-n:k==='ArrowLeft'||k==='a'?1:-1,j=z+d;if(j>=0&&j<n*n)tile(j);}});window.addEventListener('keyup',e=>keys.delete(e.key.length===1?e.key.toLowerCase():e.key));window.addEventListener('blur',()=>keys.clear());
-const joy=$('joy'),knob=$('knob');function move(e){let b=joy.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2,d=Math.hypot(x,y),strength=Math.min(1,d/46),angle=Math.atan2(y,x);analog={x:Math.cos(angle)*strength,y:Math.sin(angle)*strength};knob.style.transform=`translate(${analog.x*46}px,${analog.y*46}px)`;}function release(){analog={x:0,y:0};knob.style.transform='translate(0px,0px)';}joy.addEventListener('pointerdown',e=>{joy.setPointerCapture(e.pointerId);move(e);});joy.addEventListener('pointermove',e=>{if(joy.hasPointerCapture(e.pointerId))move(e);});['pointerup','pointercancel','lostpointercapture'].forEach(k=>joy.addEventListener(k,release));start();})();
-</script></body></html>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo Enigmático - JOHNNYGAME02</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            overflow: hidden;
+        }
+        .container {
+            text-align: center;
+            background: #1e293b;
+            padding: 40px 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+            max-width: 400px;
+            width: 90%;
+            border: 1px solid #334155;
+        }
+        h1 {
+            font-size: 2rem;
+            margin-bottom: 10px;
+            color: #38bdf8;
+            text-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+        }
+        .author {
+            font-size: 0.9rem;
+            color: #94a3b8;
+            margin-bottom: 30px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .btn {
+            background-color: #2563eb;
+            color: white;
+            border: none;
+            padding: 14px 28px;
+            font-size: 1.1rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.3s, transform 0.1s;
+            width: 100%;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4);
+        }
+        .btn:hover {
+            background-color: #1d4ed8;
+        }
+        .btn:active {
+            transform: scale(0.98);
+        }
+        #game-screen {
+            display: none;
+            width: 100%;
+            height: 100vh;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Tela Inicial -->
+    <div id="menu-screen" class="container">
+        <h1>Jogo Enigmático</h1>
+        <div class="author">Por JOHNNYGAME02</div>
+        <button class="btn" onclick="iniciarJogo()">Jogar Agora</button>
+    </div>
+
+    <!-- Tela do Jogo (Cole seu código antigo aqui dentro) -->
+    <div id="game-screen">
+        <h2>Área do Jogo</h2>
+        <p>Seu jogo original funcionará aqui!</p>
+        <button class="btn" style="margin-top: 20px; width: auto;" onclick="voltarMenu()">Voltar ao Menu</button>
+    </div>
+
+    <script>
+        function iniciarJogo() {
+            document.getElementById('menu-screen').style.display = 'none';
+            document.getElementById('game-screen').style.display = 'flex';
+            // Insira a lógica de inicialização do seu jogo antigo aqui, se necessário
+        }
+
+        function voltarMenu() {
+            document.getElementById('game-screen').style.display = 'none';
+            document.getElementById('menu-screen').style.display = 'flex';
+        }
+    </script>
+</body>
+</html>
